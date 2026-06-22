@@ -43,143 +43,16 @@
 
 .main-section {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 20px;
 }
 
-.camera-section, .voice-section {
+.voice-section {
   background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
   border-radius: 16px;
-  padding: 25px;
+  padding: 30px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-}
-
-.camera-container {
-  text-align: center;
-}
-
-.camera-container h3 {
-  color: #333;
-  margin-top: 0;
-  margin-bottom: 15px;
-}
-
-.camera-wrapper {
-  position: relative;
-  display: inline-block;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #000;
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-}
-
-.webcam-feed {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 12px;
-}
-
-.face-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.face-status {
-  padding: 12px 24px;
-  border-radius: 50px;
-  font-weight: 600;
-  font-size: 16px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  backdrop-filter: blur(5px);
-}
-
-.face-status.success {
-  background: rgba(40, 167, 69, 0.9);
-  color: white;
-  animation: fadeInOut 2s infinite;
-}
-
-.face-status.warning {
-  background: rgba(255, 193, 7, 0.9);
-  color: #333;
-}
-
-.icon {
-  font-size: 24px;
-}
-
-.loading-models {
-  padding: 60px 20px;
-  text-align: center;
-  color: #666;
-}
-
-.spinner {
-  width: 50px;
-  height: 50px;
-  border: 4px solid #f3f3f3;
-  border-top: 4px solid #667eea;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin: 0 auto 20px;
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.camera-status {
-  margin-top: 15px;
-  padding: 15px;
-  background: #f8f9fa;
-  border-radius: 10px;
-}
-
-.status-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.dot.active {
-  background: #28a745;
-  animation: pulse-dot 1s infinite;
-}
-
-.dot.inactive {
-  background: #dc3545;
-}
-
-.status-text {
-  font-weight: 600;
-  color: #333;
-}
-
-@keyframes pulse-dot {
-  0% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.5); opacity: 0.5; }
-  100% { transform: scale(1); opacity: 1; }
 }
 
 .voice-recognition {
@@ -190,6 +63,11 @@
   color: #333;
   margin-top: 0;
   margin-bottom: 20px;
+  font-size: 1.5rem;
+}
+
+.voice-controls {
+  margin-top: 10px;
 }
 
 .voice-button {
@@ -229,11 +107,6 @@
   100% { transform: scale(1); }
 }
 
-@keyframes fadeInOut {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.8; }
-}
-
 .conversation-section {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -242,10 +115,11 @@
 
 .transcript, .response {
   background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
   border-radius: 16px;
   padding: 25px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-  min-height: 150px;
+  min-height: 180px;
 }
 
 .transcript h3, .response h3 {
@@ -260,7 +134,7 @@
   font-size: 16px;
   line-height: 1.8;
   color: #555;
-  min-height: 50px;
+  min-height: 60px;
 }
 
 .processing {
@@ -276,6 +150,7 @@
 
 .logs {
   background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
   border-radius: 16px;
   padding: 25px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
@@ -323,15 +198,6 @@
   color: #333;
 }
 
-.warning {
-  color: #ffc107;
-  margin-top: 10px;
-  padding: 10px 14px;
-  background: #fff3cd;
-  border-radius: 8px;
-  border: 1px solid #ffc107;
-}
-
 .error {
   color: #dc3545;
   margin-top: 10px;
@@ -366,6 +232,27 @@
   border-radius: 50%;
   background: #ff4444;
   animation: pulse-dot 1s infinite;
+}
+
+@keyframes pulse-dot {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.8);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeInOut {
+  0% { opacity: 0.8; }
+  50% { opacity: 1; }
+  100% { opacity: 0.8; }
 }
 
 .text-to-speech {
@@ -411,16 +298,14 @@
   margin: 0;
 }
 
-/* Responsive */
-@media (max-width: 1024px) {
-  .main-section {
-    grid-template-columns: 1fr;
-  }
-}
-
+/* Responsive Design */
 @media (max-width: 768px) {
   .App-header h1 {
     font-size: 1.8rem;
+  }
+  
+  .container {
+    padding: 10px;
   }
   
   .conversation-section {
@@ -432,12 +317,9 @@
     padding: 14px 30px;
     font-size: 16px;
   }
-  
-  .camera-wrapper {
-    max-width: 100%;
-  }
 }
 
+/* Scrollbar Styling */
 .log-container::-webkit-scrollbar {
   width: 8px;
 }

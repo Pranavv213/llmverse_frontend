@@ -1,130 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import Webcam from 'react-webcam';
-import * as faceapi from 'face-api.js';
 import './App.css';
 
-// ============ CAMERA COMPONENT ============
-const Camera = ({ onFaceDetected, isVoiceEnabled }) => {
-  const webcamRef = useRef(null);
-  const [modelsLoaded, setModelsLoaded] = useState(false);
-  const [isFaceDetected, setIsFaceDetected] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const loadModels = async () => {
-      const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
-      try {
-        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
-        await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
-        await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
-        setModelsLoaded(true);
-        console.log('✅ Face models loaded successfully');
-      } catch (error) {
-        console.error('❌ Error loading face models:', error);
-        setError('Failed to load face recognition models.');
-      }
-    };
-    loadModels();
-  }, []);
-
-  useEffect(() => {
-    if (modelsLoaded && webcamRef.current) {
-      const interval = setInterval(async () => {
-        try {
-          const video = webcamRef.current.video;
-          if (video && video.readyState === 4) {
-            const detections = await faceapi.detectSingleFace(
-              video,
-              new faceapi.TinyFaceDetectorOptions({
-                inputSize: 224,
-                scoreThreshold: 0.5
-              })
-            );
-            
-            if (detections) {
-              setIsFaceDetected(true);
-              onFaceDetected(true);
-            } else {
-              setIsFaceDetected(false);
-              onFaceDetected(false);
-            }
-          }
-        } catch (error) {
-          console.error('❌ Face detection error:', error);
-        }
-      }, 500);
-
-      return () => clearInterval(interval);
-    }
-  }, [modelsLoaded, onFaceDetected]);
-
-  return (
-    <div className="camera-container">
-      <h3>📷 Face Recognition</h3>
-      <div className="camera-wrapper">
-        {modelsLoaded ? (
-          <>
-            <Webcam
-              ref={webcamRef}
-              audio={false}
-              screenshotFormat="image/jpeg"
-              width={480}
-              height={360}
-              videoConstraints={{
-                width: 480,
-                height: 360,
-                facingMode: 'user'
-              }}
-              className="webcam-feed"
-            />
-            <div className="face-overlay">
-              {isFaceDetected ? (
-                <div className="face-status success">
-                  <span className="icon">✅</span>
-                  <span>Face Detected! Voice Active</span>
-                </div>
-              ) : (
-                <div className="face-status warning">
-                  <span className="icon">👤</span>
-                  <span>Show your face to start</span>
-                </div>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="loading-models">
-            <div className="spinner"></div>
-            <p>Loading face recognition models...</p>
-          </div>
-        )}
-        {error && <p className="error">{error}</p>}
-      </div>
-      <div className="camera-status">
-        <div className="status-indicator">
-          <span className={`dot ${isVoiceEnabled ? 'active' : 'inactive'}`}></span>
-          <span className="status-text">
-            {isVoiceEnabled ? '🎤 Voice Active - Start Speaking!' : '🔇 Waiting for face...'}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 // ============ VOICE RECOGNITION COMPONENT ============
-const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
+const VoiceRecognition = ({ onVoiceInput, isProcessing }) => {
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState('');
   const recognitionRef = useRef(null);
   const restartTimeoutRef = useRef(null);
 
-  // Define startListening as useCallback to use in useEffect
   const startListening = useCallback(() => {
-    if (!isEnabled) {
-      console.log('⚠️ Voice recognition is disabled');
-      return;
-    }
-
     if (isProcessing) {
       console.log('⏳ Processing, waiting...');
       return;
@@ -149,7 +33,7 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
       console.error('❌ Start error:', error);
       setIsListening(false);
     }
-  }, [isEnabled, isProcessing, isListening]);
+  }, [isProcessing, isListening]);
 
   // Initialize speech recognition
   useEffect(() => {
@@ -182,7 +66,6 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
         console.log('🗣️ Transcript:', transcript, 'Final:', isFinal);
         
         if (isFinal && transcript.trim()) {
-          // Send to parent
           onVoiceInput(transcript.trim());
         }
       }
@@ -196,12 +79,12 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
       }
 
       if (event.error === 'not-allowed') {
-        setError('❌ Microphone access denied.');
+        setError('❌ Microphone access denied. Please allow microphone access.');
         return;
       }
 
       if (event.error === 'audio-capture') {
-        setError('🎤 No microphone found.');
+        setError('🎤 No microphone found. Please connect a microphone.');
         return;
       }
 
@@ -213,8 +96,8 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
       console.log('⏹️ Recognition ended');
       setIsListening(false);
       
-      // Auto-restart if enabled and not processing
-      if (isEnabled && !isProcessing) {
+      // Auto-restart if not processing
+      if (!isProcessing) {
         console.log('🔄 Auto-restarting recognition...');
         if (restartTimeoutRef.current) {
           clearTimeout(restartTimeoutRef.current);
@@ -239,7 +122,7 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
         console.log('Cleanup error:', e);
       }
     };
-  }, [isEnabled, isProcessing, onVoiceInput, startListening]);
+  }, [isProcessing, onVoiceInput, startListening]);
 
   const stopListening = () => {
     if (recognitionRef.current) {
@@ -253,9 +136,9 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
     setIsListening(false);
   };
 
-  // Auto-start when enabled
+  // Auto-start on mount
   useEffect(() => {
-    if (isEnabled && !isListening && !isProcessing) {
+    if (!isListening && !isProcessing) {
       console.log('🎯 Auto-starting voice recognition...');
       if (restartTimeoutRef.current) {
         clearTimeout(restartTimeoutRef.current);
@@ -264,7 +147,7 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
         startListening();
       }, 200);
     }
-  }, [isEnabled, isProcessing, isListening, startListening]);
+  }, [isProcessing, isListening, startListening]);
 
   return (
     <div className="voice-recognition">
@@ -272,18 +155,14 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
       <div className="voice-controls">
         <button
           onClick={isListening ? stopListening : startListening}
-          disabled={!isEnabled || isProcessing}
+          disabled={isProcessing}
           className={`voice-button ${isListening ? 'listening' : ''}`}
         >
           {isListening ? '🔴 Stop Listening' : '🎤 Start Speaking'}
         </button>
         
-        {!isEnabled && (
-          <p className="warning">⚠️ Please show your face to enable voice.</p>
-        )}
-        
         {isProcessing && (
-          <p className="processing">⏳ Processing...</p>
+          <p className="processing">⏳ Processing your request...</p>
         )}
         
         {error && (
@@ -297,7 +176,7 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
         {isListening && (
           <div className="listening-indicator">
             <span className="pulse-dot"></span>
-            <span>🎤 Microphone active</span>
+            <span>🎤 Microphone active - Speak clearly</span>
           </div>
         )}
       </div>
@@ -316,7 +195,6 @@ const TextToSpeech = ({ text, onSpeakComplete }) => {
       return;
     }
 
-    // Cancel any ongoing speech
     if (window.speechSynthesis.speaking) {
       window.speechSynthesis.cancel();
     }
@@ -327,7 +205,6 @@ const TextToSpeech = ({ text, onSpeakComplete }) => {
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
 
-    // Get available voices
     const voices = window.speechSynthesis.getVoices();
     const preferredVoice = voices.find(voice => 
       voice.lang === 'en-US' && voice.name.includes('Google')
@@ -361,14 +238,12 @@ const TextToSpeech = ({ text, onSpeakComplete }) => {
   }, [text, onSpeakComplete]);
 
   useEffect(() => {
-    // Reset when new text comes
     hasSpokenRef.current = false;
   }, [text]);
 
   useEffect(() => {
     if (text && !hasSpokenRef.current) {
       hasSpokenRef.current = true;
-      // Auto-play when text is received
       speak();
     }
   }, [text, speak]);
@@ -398,7 +273,6 @@ const TextToSpeech = ({ text, onSpeakComplete }) => {
 
 // ============ MAIN APP COMPONENT ============
 function App() {
-  const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [response, setResponse] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -408,15 +282,6 @@ function App() {
 
   const addLog = (message) => {
     setLogs(prev => [...prev, { time: new Date().toLocaleTimeString(), message }]);
-  };
-
-  const handleFaceDetected = (isMe) => {
-    setIsVoiceEnabled(isMe);
-    if (isMe) {
-      addLog('✅ Face recognized - Voice enabled');
-    } else {
-      addLog('❌ Face not recognized - Voice disabled');
-    }
   };
 
   const handleVoiceInput = (text) => {
@@ -458,7 +323,6 @@ function App() {
 
   const handleSpeakComplete = () => {
     console.log('🔊 Speech complete');
-    // Voice recognition will auto-restart
   };
 
   return (
@@ -466,20 +330,13 @@ function App() {
       <header className="App-header">
         <h1>🎙️ AI Voice Assistant</h1>
         <p style={{ fontSize: '14px', opacity: 0.9 }}>
-          Face detection enables voice | Llama 3.2
+          Powered by Llama 3.2 | Voice recognition always active
         </p>
       </header>
       <div className="container">
         <div className="main-section">
-          <div className="camera-section">
-            <Camera 
-              onFaceDetected={handleFaceDetected}
-              isVoiceEnabled={isVoiceEnabled}
-            />
-          </div>
-          <div className="voice-section">
+          <div className="voice-section" style={{ gridColumn: '1 / -1' }}>
             <VoiceRecognition 
-              isEnabled={isVoiceEnabled} 
               onVoiceInput={handleVoiceInput}
               isProcessing={isProcessing}
             />
@@ -489,7 +346,7 @@ function App() {
         <div className="conversation-section">
           <div className="transcript">
             <h3>📝 Your Speech:</h3>
-            <p>{transcript || 'Speak after face is detected...'}</p>
+            <p>{transcript || 'Speak something...'}</p>
           </div>
           <div className="response">
             <h3>🤖 AI Response:</h3>
@@ -513,7 +370,7 @@ function App() {
           <h3>📋 Activity Log:</h3>
           <div className="log-container">
             {logs.length === 0 ? (
-              <p className="no-logs">Show your face to start!</p>
+              <p className="no-logs">Start speaking to begin!</p>
             ) : (
               logs.map((log, index) => (
                 <div key={index} className="log-entry">
