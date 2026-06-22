@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Webcam from 'react-webcam';
 import * as faceapi from 'face-api.js';
 import './App.css';
@@ -118,6 +118,39 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
   const recognitionRef = useRef(null);
   const restartTimeoutRef = useRef(null);
 
+  // Define startListening as useCallback to use in useEffect
+  const startListening = useCallback(() => {
+    if (!isEnabled) {
+      console.log('⚠️ Voice recognition is disabled');
+      return;
+    }
+
+    if (isProcessing) {
+      console.log('⏳ Processing, waiting...');
+      return;
+    }
+
+    if (isListening) {
+      console.log('Already listening');
+      return;
+    }
+
+    if (!recognitionRef.current) {
+      setError('❌ Speech recognition not initialized.');
+      return;
+    }
+
+    setError('');
+
+    try {
+      recognitionRef.current.start();
+      console.log('✅ Recognition started successfully');
+    } catch (error) {
+      console.error('❌ Start error:', error);
+      setIsListening(false);
+    }
+  }, [isEnabled, isProcessing, isListening]);
+
   // Initialize speech recognition
   useEffect(() => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
@@ -206,39 +239,7 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
         console.log('Cleanup error:', e);
       }
     };
-  }, [isEnabled, isProcessing, onVoiceInput]);
-
-  const startListening = () => {
-    if (!isEnabled) {
-      console.log('⚠️ Voice recognition is disabled');
-      return;
-    }
-
-    if (isProcessing) {
-      console.log('⏳ Processing, waiting...');
-      return;
-    }
-
-    if (isListening) {
-      console.log('Already listening');
-      return;
-    }
-
-    if (!recognitionRef.current) {
-      setError('❌ Speech recognition not initialized.');
-      return;
-    }
-
-    setError('');
-
-    try {
-      recognitionRef.current.start();
-      console.log('✅ Recognition started successfully');
-    } catch (error) {
-      console.error('❌ Start error:', error);
-      setIsListening(false);
-    }
-  };
+  }, [isEnabled, isProcessing, onVoiceInput, startListening]);
 
   const stopListening = () => {
     if (recognitionRef.current) {
@@ -263,7 +264,7 @@ const VoiceRecognition = ({ isEnabled, onVoiceInput, isProcessing }) => {
         startListening();
       }, 200);
     }
-  }, [isEnabled, isProcessing]);
+  }, [isEnabled, isProcessing, isListening, startListening]);
 
   return (
     <div className="voice-recognition">
@@ -309,20 +310,7 @@ const TextToSpeech = ({ text, onSpeakComplete }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const hasSpokenRef = useRef(false);
 
-  useEffect(() => {
-    // Reset when new text comes
-    hasSpokenRef.current = false;
-  }, [text]);
-
-  useEffect(() => {
-    if (text && !hasSpokenRef.current) {
-      hasSpokenRef.current = true;
-      // Auto-play when text is received
-      speak();
-    }
-  }, [text]);
-
-  const speak = () => {
+  const speak = useCallback(() => {
     if (!('speechSynthesis' in window)) {
       console.warn('Text-to-speech not supported');
       return;
@@ -370,7 +358,20 @@ const TextToSpeech = ({ text, onSpeakComplete }) => {
     };
 
     window.speechSynthesis.speak(utterance);
-  };
+  }, [text, onSpeakComplete]);
+
+  useEffect(() => {
+    // Reset when new text comes
+    hasSpokenRef.current = false;
+  }, [text]);
+
+  useEffect(() => {
+    if (text && !hasSpokenRef.current) {
+      hasSpokenRef.current = true;
+      // Auto-play when text is received
+      speak();
+    }
+  }, [text, speak]);
 
   const stopSpeaking = () => {
     if (window.speechSynthesis && window.speechSynthesis.speaking) {
