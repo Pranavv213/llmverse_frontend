@@ -1,385 +1,373 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import './App.css';
 
-// ============ VOICE RECOGNITION COMPONENT ============
-const VoiceRecognition = ({ onVoiceInput, isProcessing }) => {
+function App() {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [isListening, setIsListening] = useState(false);
-  const [error, setError] = useState('');
-  const recognitionRef = useRef(null);
-  const restartTimeoutRef = useRef(null);
-
-  const startListening = useCallback(() => {
-    if (isProcessing) {
-      console.log('⏳ Processing, waiting...');
-      return;
-    }
-
-    if (isListening) {
-      console.log('Already listening');
-      return;
-    }
-
-    if (!recognitionRef.current) {
-      setError('❌ Speech recognition not initialized.');
-      return;
-    }
-
-    setError('');
-
-    try {
-      recognitionRef.current.start();
-      console.log('✅ Recognition started successfully');
-    } catch (error) {
-      console.error('❌ Start error:', error);
-      setIsListening(false);
-    }
-  }, [isProcessing, isListening]);
-
-  // Initialize speech recognition
-  useEffect(() => {
-    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      setError('Speech recognition is not supported. Please use Chrome.');
-      return;
-    }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const recognition = new SpeechRecognition();
-    
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-    recognition.maxAlternatives = 1;
-
-    recognition.onstart = () => {
-      console.log('🎤 Recognition started');
-      setIsListening(true);
-      setError('');
-    };
-
-    recognition.onresult = (event) => {
-      console.log('📝 Result received');
-      if (event.results && event.results.length > 0) {
-        const lastResult = event.results[event.results.length - 1];
-        const transcript = lastResult[0].transcript;
-        const isFinal = lastResult.isFinal;
-        
-        console.log('🗣️ Transcript:', transcript, 'Final:', isFinal);
-        
-        if (isFinal && transcript.trim()) {
-          onVoiceInput(transcript.trim());
-        }
-      }
-    };
-
-    recognition.onerror = (event) => {
-      console.error('❌ Recognition error:', event.error);
-      
-      if (event.error === 'aborted' || event.error === 'no-speech') {
-        return;
-      }
-
-      if (event.error === 'not-allowed') {
-        setError('❌ Microphone access denied. Please allow microphone access.');
-        return;
-      }
-
-      if (event.error === 'audio-capture') {
-        setError('🎤 No microphone found. Please connect a microphone.');
-        return;
-      }
-
-      setError(`Error: ${event.error}`);
-      setIsListening(false);
-    };
-
-    recognition.onend = () => {
-      console.log('⏹️ Recognition ended');
-      setIsListening(false);
-      
-      // Auto-restart if not processing
-      if (!isProcessing) {
-        console.log('🔄 Auto-restarting recognition...');
-        if (restartTimeoutRef.current) {
-          clearTimeout(restartTimeoutRef.current);
-        }
-        restartTimeoutRef.current = setTimeout(() => {
-          startListening();
-        }, 300);
-      }
-    };
-
-    recognitionRef.current = recognition;
-
-    return () => {
-      if (restartTimeoutRef.current) {
-        clearTimeout(restartTimeoutRef.current);
-      }
-      try {
-        if (recognition) {
-          recognition.stop();
-        }
-      } catch (e) {
-        console.log('Cleanup error:', e);
-      }
-    };
-  }, [isProcessing, onVoiceInput, startListening]);
-
-  const stopListening = () => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-        console.log('⏹️ Stopped listening');
-      } catch (error) {
-        console.error('Error stopping:', error);
-      }
-    }
-    setIsListening(false);
-  };
-
-  // Auto-start on mount
-  useEffect(() => {
-    if (!isListening && !isProcessing) {
-      console.log('🎯 Auto-starting voice recognition...');
-      if (restartTimeoutRef.current) {
-        clearTimeout(restartTimeoutRef.current);
-      }
-      restartTimeoutRef.current = setTimeout(() => {
-        startListening();
-      }, 200);
-    }
-  }, [isProcessing, isListening, startListening]);
-
-  return (
-    <div className="voice-recognition">
-      <h3>🎤 Voice Recognition</h3>
-      <div className="voice-controls">
-        <button
-          onClick={isListening ? stopListening : startListening}
-          disabled={isProcessing}
-          className={`voice-button ${isListening ? 'listening' : ''}`}
-        >
-          {isListening ? '🔴 Stop Listening' : '🎤 Start Speaking'}
-        </button>
-        
-        {isProcessing && (
-          <p className="processing">⏳ Processing your request...</p>
-        )}
-        
-        {error && (
-          <p className="error">{error}</p>
-        )}
-        
-        <p className="status">
-          {isListening ? '🟢 Listening... Speak now!' : '⚪ Click to start speaking'}
-        </p>
-
-        {isListening && (
-          <div className="listening-indicator">
-            <span className="pulse-dot"></span>
-            <span>🎤 Microphone active - Speak clearly</span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ============ TEXT TO SPEECH COMPONENT ============
-const TextToSpeech = ({ text, onSpeakComplete }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const hasSpokenRef = useRef(false);
+  const [voiceSupported, setVoiceSupported] = useState(true);
+  const messagesEndRef = useRef(null);
+  const inputRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const synthRef = useRef(window.speechSynthesis)
 
-  const speak = useCallback(() => {
-    if (!('speechSynthesis' in window)) {
-      console.warn('Text-to-speech not supported');
-      return;
+  // API URL - using your specific backend
+  const API_URL = 'https://arc-metadata-hero-address.trycloudflare.com';
+
+  // Check if browser supports Speech Recognition
+  useEffect(() => {
+    // Check for Speech Recognition support
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceSupported(false);
+      console.warn('Speech Recognition not supported in this browser');
+    } else {
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = false;
+      recognitionRef.current.interimResults = true;
+      recognitionRef.current.lang = 'en-US';
+      
+      recognitionRef.current.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map(result => result[0].transcript)
+          .join('');
+        
+        if (event.results[0].isFinal) {
+          setInput(transcript);
+          // Auto-send after voice input
+          setTimeout(() => {
+            if (transcript.trim()) {
+              sendMessageViaVoice(transcript);
+            }
+          }, 500);
+        } else {
+          setInput(transcript);
+        }
+      };
+      
+      recognitionRef.current.onerror = (event) => {
+        console.error('Speech recognition error:', event.error);
+        setIsListening(false);
+        if (event.error === 'not-allowed') {
+          setError('Microphone access denied. Please allow microphone access.');
+        } else if (event.error === 'no-speech') {
+          setError('No speech detected. Please try again.');
+        } else {
+          setError(`Voice error: ${event.error}`);
+        }
+      };
+      
+      recognitionRef.current.onend = () => {
+        setIsListening(false);
+      };
     }
 
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel();
-    }
+    // Cleanup
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.abort();
+      }
+      if (synthRef.current) {
+        synthRef.current.cancel();
+      }
+    };
+  }, []);
 
+  // Auto-scroll to bottom when messages change
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  // Focus input on load
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Speak text using Speech Synthesis
+  const speakText = (text) => {
+    if (!synthRef.current) return;
+    
+    // Cancel any ongoing speech
+    synthRef.current.cancel();
+    
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'en-US';
     utterance.rate = 1.0;
     utterance.pitch = 1.0;
     utterance.volume = 1.0;
-
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(voice => 
-      voice.lang === 'en-US' && voice.name.includes('Google')
-    );
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-    }
-
-    utterance.onstart = () => {
-      setIsSpeaking(true);
-      console.log('🔊 Speaking...');
-    };
     
-    utterance.onend = () => {
-      setIsSpeaking(false);
-      console.log('✅ Speaking finished');
-      if (onSpeakComplete) {
-        onSpeakComplete();
-      }
-    };
-    
-    utterance.onerror = (e) => {
-      console.error('Speech error:', e);
-      setIsSpeaking(false);
-      if (onSpeakComplete) {
-        onSpeakComplete();
-      }
-    };
-
-    window.speechSynthesis.speak(utterance);
-  }, [text, onSpeakComplete]);
-
-  useEffect(() => {
-    hasSpokenRef.current = false;
-  }, [text]);
-
-  useEffect(() => {
-    if (text && !hasSpokenRef.current) {
-      hasSpokenRef.current = true;
-      speak();
+    // Select a female voice if available
+    const voices = synthRef.current.getVoices();
+    const femaleVoice = voices.find(voice => voice.name.includes('Google UK') || voice.name.includes('Samantha'));
+    if (femaleVoice) {
+      utterance.voice = femaleVoice;
     }
-  }, [text, speak]);
+    
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    
+    synthRef.current.speak(utterance);
+  };
 
+  // Stop speaking
   const stopSpeaking = () => {
-    if (window.speechSynthesis && window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel();
+    if (synthRef.current) {
+      synthRef.current.cancel();
       setIsSpeaking(false);
     }
   };
 
-  return (
-    <div className="text-to-speech">
-      <button 
-        onClick={isSpeaking ? stopSpeaking : speak}
-        className={`tts-button ${isSpeaking ? 'speaking' : ''}`}
-        disabled={!text}
-      >
-        {isSpeaking ? '⏹️ Speaking...' : '🔊 Replay'}
-      </button>
-      {isSpeaking && (
-        <p className="speaking-indicator">🔊 Speaking...</p>
-      )}
-    </div>
-  );
-};
-
-// ============ MAIN APP COMPONENT ============
-function App() {
-  const [transcript, setTranscript] = useState('');
-  const [response, setResponse] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [logs, setLogs] = useState([]);
-
-  const API_URL = 'http://35.255.235.27:8000/chat';
-
-  const addLog = (message) => {
-    setLogs(prev => [...prev, { time: new Date().toLocaleTimeString(), message }]);
-  };
-
-  const handleVoiceInput = (text) => {
-    setTranscript(text);
-    if (text.trim()) {
-      setIsProcessing(true);
-      addLog(`🎤 You said: ${text}`);
-      sendToBackend(text);
+  // Toggle voice input
+  const toggleListening = () => {
+    if (!voiceSupported) {
+      setError('Voice input is not supported in this browser. Please use Chrome, Edge, or Safari.');
+      return;
+    }
+    
+    if (isListening) {
+      recognitionRef.current?.abort();
+      setIsListening(false);
+    } else {
+      setError(null);
+      try {
+        recognitionRef.current?.start();
+        setIsListening(true);
+      } catch (error) {
+        console.error('Error starting recognition:', error);
+        setError('Could not start voice recognition. Please try again.');
+      }
     }
   };
 
-  const sendToBackend = async (text) => {
+  // Send message via voice
+  const sendMessageViaVoice = async (text) => {
+    if (!text.trim()) return;
+    
+    const userMessage = { role: 'user', content: text.trim() };
+    setMessages(prev => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
+    setError(null);
+    
     try {
-      console.log('📤 Sending to backend:', text);
-      const response = await fetch(API_URL, {
+      const response = await fetch(`${API_URL}/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ text: text }),
+        body: JSON.stringify({ text: userMessage.content }),
       });
-
+      
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
       }
-
+      
       const data = await response.json();
-      console.log('📥 Received from backend:', data);
-      setResponse(data.response);
-      addLog(`🤖 AI: ${data.response}`);
-      setIsProcessing(false);
-    } catch (error) {
-      console.error('❌ Error:', error);
-      addLog(`❌ Error: ${error.message}`);
-      setIsProcessing(false);
-      setResponse('Sorry, there was an error.');
+      
+      // Add AI response
+      const aiMessage = { role: 'assistant', content: data.response };
+      setMessages(prev => [...prev, aiMessage]);
+      
+      // Speak the response
+      speakText(data.response);
+      
+    } catch (err) {
+      console.error('Error:', err);
+      setError(err.message || 'Failed to get response from AI');
+      
+      const errorMessage = { 
+        role: 'assistant', 
+        content: `❌ Error: ${err.message || 'Failed to get response. Please try again.'}` 
+      };
+      setMessages(prev => [...prev, errorMessage]);
+      
+    } finally {
+      setIsLoading(false);
+      inputRef.current?.focus();
     }
   };
 
-  const handleSpeakComplete = () => {
-    console.log('🔊 Speech complete');
+  const sendMessage = async (e) => {
+    e.preventDefault();
+    
+    if (!input.trim()) return;
+    
+    // Add user message
+    const userMessage = { role: 'user', content: input.trim() };
+    setMessages(prev => [...prev, userMessage]);
+    setInput('');
+    setIsLoading(true);
+    setError(null);
+    
+    try {
+      const response = await fetch(`${API_URL}/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text: userMessage.content }),
+      });
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      // Add AI response
+      const aiMessage = { role: 'assistant', content: data.response };
+      setMessages(prev => [...prev, aiMessage]);
+      
+      // Speak the response
+      speakText(data.response);
+      
+    } catch (err) {
+      console.error('Error:', err);
+      setError(err.message || 'Failed to get response from AI');
+      
+      const errorMessage = { 
+        role: 'assistant', 
+        content: `❌ Error: ${err.message || 'Failed to get response. Please try again.'}` 
+      };
+      setMessages(prev => [...prev, errorMessage]);
+      
+    } finally {
+      setIsLoading(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const clearChat = () => {
+    setMessages([]);
+    setError(null);
+    stopSpeaking();
   };
 
   return (
     <div className="App">
-      <header className="App-header">
-        <h1>🎙️ AI Voice Assistant</h1>
-        <p style={{ fontSize: '14px', opacity: 0.9 }}>
-          Powered by Llama 3.2 | Voice recognition always active
-        </p>
-      </header>
-      <div className="container">
-        <div className="main-section">
-          <div className="voice-section" style={{ gridColumn: '1 / -1' }}>
-            <VoiceRecognition 
-              onVoiceInput={handleVoiceInput}
-              isProcessing={isProcessing}
-            />
-          </div>
-        </div>
-        
-        <div className="conversation-section">
-          <div className="transcript">
-            <h3>📝 Your Speech:</h3>
-            <p>{transcript || 'Speak something...'}</p>
-          </div>
-          <div className="response">
-            <h3>🤖 AI Response:</h3>
-            {isProcessing ? (
-              <p className="processing">🤔 Thinking...</p>
-            ) : (
-              <>
-                <p>{response || 'Waiting for response...'}</p>
-                {response && (
-                  <TextToSpeech 
-                    text={response} 
-                    onSpeakComplete={handleSpeakComplete}
-                  />
-                )}
-              </>
+      <div className="chat-container">
+        <header className="chat-header">
+          <h1>🤖 AI Voice Chat Assistant</h1>
+          <p>Powered by Llama 3.2</p>
+          <div className="header-buttons">
+            <button onClick={clearChat} className="clear-btn">
+              Clear Chat
+            </button>
+            {isSpeaking && (
+              <button onClick={stopSpeaking} className="stop-speech-btn">
+                🔇 Stop Speaking
+              </button>
             )}
           </div>
-        </div>
+        </header>
         
-        <div className="logs">
-          <h3>📋 Activity Log:</h3>
-          <div className="log-container">
-            {logs.length === 0 ? (
-              <p className="no-logs">Start speaking to begin!</p>
-            ) : (
-              logs.map((log, index) => (
-                <div key={index} className="log-entry">
-                  <span className="log-time">{log.time}</span>
-                  <span className="log-message">{log.message}</span>
+        <div className="messages-container">
+          {messages.length === 0 ? (
+            <div className="welcome-message">
+              <h2>👋 Welcome!</h2>
+              <p>Ask me anything using text or voice.</p>
+              <div className="voice-hint">
+                <p>🎤 Click the microphone button to speak</p>
+                <p>🔊 I'll read the response aloud</p>
+              </div>
+              <p className="hint">Type your message or click the mic to get started.</p>
+            </div>
+          ) : (
+            messages.map((msg, index) => (
+              <div 
+                key={index} 
+                className={`message ${msg.role === 'user' ? 'user-message' : 'ai-message'}`}
+              >
+                <div className="message-content">
+                  <span className="message-avatar">
+                    {msg.role === 'user' ? '👤' : '🤖'}
+                  </span>
+                  <div className="message-text">
+                    {msg.content}
+                  </div>
+                  {msg.role === 'assistant' && !msg.content.startsWith('❌') && (
+                    <button 
+                      onClick={() => speakText(msg.content)}
+                      className="speak-message-btn"
+                      title="Listen to this response"
+                    >
+                      🔊
+                    </button>
+                  )}
                 </div>
-              ))
-            )}
+              </div>
+            ))
+          )}
+          
+          {isLoading && (
+            <div className="message ai-message">
+              <div className="message-content">
+                <span className="message-avatar">🤖</span>
+                <div className="message-text typing-indicator">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          <div ref={messagesEndRef} />
+        </div>
+        
+        {error && (
+          <div className="error-banner">
+            ⚠️ {error}
           </div>
+        )}
+        
+        <form onSubmit={sendMessage} className="input-form">
+          <button 
+            type="button"
+            onClick={toggleListening}
+            className={`mic-btn ${isListening ? 'listening' : ''}`}
+            disabled={isLoading}
+            title={isListening ? 'Stop listening' : 'Start voice input'}
+          >
+            {isListening ? '🎤' : '🎙️'}
+          </button>
+          
+          <input
+            ref={inputRef}
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={isListening ? '🎤 Listening...' : 'Type your message...'}
+            disabled={isLoading || isListening}
+            className="message-input"
+          />
+          
+          <button 
+            type="submit" 
+            disabled={isLoading || !input.trim() || isListening}
+            className="send-btn"
+          >
+            {isLoading ? '⏳' : '📤'}
+          </button>
+        </form>
+        
+        {!voiceSupported && (
+          <div className="warning-banner">
+            ⚠️ Voice features not supported in this browser. Please use Chrome, Edge, or Safari.
+          </div>
+        )}
+        
+        <div className="status-bar">
+          {isListening && <span className="status-dot listening-dot"></span>}
+          {isSpeaking && <span className="status-dot speaking-dot"></span>}
+          {isListening && <span className="status-text">🎤 Listening...</span>}
+          {isSpeaking && !isListening && <span className="status-text">🔊 Speaking...</span>}
         </div>
       </div>
     </div>
